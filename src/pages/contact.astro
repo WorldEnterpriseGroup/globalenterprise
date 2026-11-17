@@ -43,10 +43,11 @@ import AudiencePathways from "@/components/AudiencePathways.astro";
         </div>
       </div>
 
-      <form class="grid min-w-0 gap-6" action={site.contactEndpoint || site.formEndpoint} method="POST" data-lead-form data-form-kind="principal-dialogue" aria-describedby="contact-form-errors">
+      <form id="contact-form" class="grid min-w-0 gap-6" action={site.contactEndpoint || site.formEndpoint} method="POST" data-lead-form data-intake-challenge data-form-kind="principal-dialogue" aria-describedby="contact-form-errors">
         <input type="hidden" name="form_kind" value="principal-dialogue" />
         <input type="hidden" name="source_url" value={`${site.url}/contact/`} />
-        <input type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" class="absolute -left-[9999px] h-px w-px overflow-hidden" />
+        <input type="hidden" name="intake_proof" value="" />
+        <div class="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden="true" inert><label for="contact-website">Leave this field empty<input id="contact-website" type="text" name="_honey" tabindex="-1" autocomplete="off" /></label></div>
         <div id="contact-form-errors" class="form-error-summary" data-form-summary role="alert" aria-live="assertive" tabindex="-1" hidden></div>
         <div class="grid gap-6 sm:grid-cols-2">
           <label class="grid gap-2 text-sm font-bold" for="contact-name">Name<input id="contact-name" class="border-b-2 border-line bg-transparent px-0 py-3 text-lg font-normal outline-none transition-colors focus:border-cobalt" type="text" name="name" autocomplete="name" required aria-required="true" aria-invalid="false" /></label>
@@ -65,6 +66,8 @@ import AudiencePathways from "@/components/AudiencePathways.astro";
           <label class="grid min-w-0 gap-2 text-sm font-bold" for="contact-scale">Scale of the system<select id="contact-scale" class="min-h-14 w-full min-w-0 max-w-full border-b-2 border-line bg-transparent px-0 py-3 text-lg font-normal outline-none transition-colors focus:border-cobalt" name="system_scale" aria-required="false" aria-invalid="false"><option value="">Select if useful</option><option value="cross_border_transaction_corporate_portfolio">Cross-border transaction or corporate portfolio</option><option value="enterprise_institution">Enterprise / institution</option><option value="portfolio_multi_program">Portfolio / multi-program</option><option value="mission_critical_platform">Mission-critical platform</option><option value="research_emerging_capability">Research or emerging capability</option></select></label>
         </div>
         <label class="flex items-start gap-3 text-sm leading-relaxed text-muted" for="contact-consent"><input id="contact-consent" class="mt-1 size-4 accent-cobalt" type="checkbox" name="consent" value="yes" required aria-required="true" aria-invalid="false" />I agree to be contacted about this inquiry. I understand that this form is not a secure channel for classified or controlled information.</label>
+        <noscript><p class="text-sm leading-relaxed text-muted">This form needs JavaScript for a short, private anti-spam check. Without it, please email <a class="underline decoration-cobalt underline-offset-4" href="mailto:info@globalenterprise.com">info@globalenterprise.com</a>.</p></noscript>
+        <p class="text-sm text-muted" data-intake-status role="status" aria-live="polite"></p>
         <button class="btn-dark w-fit" type="submit" data-track="contact_submit">Request a leadership engagement <span aria-hidden="true">↗</span></button>
         <p class="max-w-2xl text-xs leading-relaxed text-muted">This first-party public form is for routing and context only. Do not include classified, export-controlled, patient, credential, or otherwise sensitive information. Review our <a class="underline decoration-cobalt underline-offset-4" href="/trust/">Trust center</a> and <a class="underline decoration-cobalt underline-offset-4" href="/privacy/">privacy notice</a> before sharing information.</p>
       </form>
@@ -91,8 +94,10 @@ import AudiencePathways from "@/components/AudiencePathways.astro";
     </div>
   </section>
 
+  <script is:inline src="/scripts/intake-challenge.js" defer></script>
+
   <style>
-    form[data-lead-form] .form-error-summary, form[data-lead-form] .form-field-error { display: block; margin-top: 0.45rem; color: var(--color-cobalt); font-size: 0.78rem; line-height: 1.5; }
+    form[data-lead-form] .form-error-summary,form[data-lead-form] .form-field-error { display: block; margin-top: 0.45rem; color: var(--color-cobalt); font-size: 0.78rem; line-height: 1.5; }
     form[data-lead-form] .form-error-summary { margin-bottom: 0.25rem; padding-left: 0.75rem; border-left: 2px solid var(--color-cobalt); }
     form[data-lead-form] .form-error-summary[hidden], form[data-lead-form] .form-field-error[hidden] { display: none; }
     form[data-lead-form] [aria-invalid="true"] { border-color: var(--color-cobalt); }
