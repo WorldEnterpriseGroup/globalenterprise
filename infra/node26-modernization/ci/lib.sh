@@ -5,7 +5,7 @@ set -euo pipefail
 # This file is sourced by the scripts in this directory; it is not a deploy
 # entry point by itself.
 
-NODE26_IMAGE="${NODE26_IMAGE:-node:26.5.0-alpine@sha256:e88a35be04478413b7c71c455cd9865de9b9360e1f43456be5951032d7ac1a66}"
+NODE26_IMAGE="${NODE26_IMAGE:-node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5}"
 ACR_NAME="${ACR_NAME:-acrglobalapps}"
 ACR_RESOURCE_GROUP="${ACR_RESOURCE_GROUP:-rg-hm-proxy}"
 AZURE_RESOURCE_GROUP="${AZURE_RESOURCE_GROUP:-RingoMeet}"

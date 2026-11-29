@@ -1,6 +1,6 @@
 include:
   - project: 'DroidOpsInc/launch-sequence'
-    ref: 7b817a720e9d89217ab74c08e8223909f51d8e26 # verified immutable Launch Sequence commit
+    ref: 98c54d86b1bdd58cdbfe18bee1e4e57c6c1c0fd6 # tag v0.9.2, verified immutable Launch Sequence commit
     file: '/pipelines/static-site.yml'
 variables:
   GITHUB_REPO: "WorldEnterpriseGroup/globalenterprise"
@@ -12,7 +12,7 @@ variables:
 # and publish the contents of dist/ at the Pages document root.
 pages:
   extends: .pages:deploy
-  image: "${IMAGE_REGISTRY}/dockerhub-proxy/library/node:24-alpine"
+  image: "${IMAGE_REGISTRY}/dockerhub-proxy/library/node:26-alpine"
   variables:
     SITE_DIR: "dist/."
     PAGES_BASE_PATH: "/globalenterprise"
@@ -24,7 +24,7 @@ mirror:
   # The GitLab runner enforces an unprivileged/read-only container. The Git
   # image supplies the VCS client; OpenSSL is installed into a temporary
   # writable root so the job never mutates the image filesystem.
-  image: docker.io/alpine/git:v2.52.0
+  image: docker.io/alpine/git:v2.54.1
   before_script:
     - test -n "$GITHUB_TOKEN"
     - test -n "$GITLAB_PROVENANCE_PRIVATE_KEY_B64"

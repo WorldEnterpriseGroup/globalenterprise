@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NODE26_IMAGE: node:26.5.0-alpine@sha256:e88a35be04478413b7c71c455cd9865de9b9360e1f43456be5951032d7ac1a66
+  NODE26_IMAGE: node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
   ACR_NAME: acrglobalapps
   ACR_RESOURCE_GROUP: rg-hm-proxy
   AZURE_RESOURCE_GROUP: RingoMeet
@@ -42,7 +42,7 @@ jobs:
         service: [ringomeet, stripedonate]
     steps:
       - name: Check out source
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Run tests and dependency audit in pinned Alpine
@@ -54,13 +54,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Node 26
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.5.0
+          node-version: 26.13.1
           cache: npm
           cache-dependency-path: infra/node26-modernization/ringomeet/package-lock.json
       - name: Install RingoMeet browser test dependencies
@@ -84,11 +84,11 @@ jobs:
         service: [ringomeet, stripedonate]
     steps:
       - name: Check out source
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Sign in to Azure with workload identity
-        uses: azure/login@f5d393ae46f8fde4be8b75f32e3fc50e654ad0ca # v3.0.1
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ secrets.NODE26_AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.NODE26_AZURE_TENANT_ID }}
@@ -99,7 +99,7 @@ jobs:
           DIGEST_FILE: ${{ runner.temp }}/${{ matrix.service }}.digest
         run: bash infra/node26-modernization/ci/build-and-push.sh "${{ matrix.service }}" "$IMAGE_TAG"
       - name: Upload immutable digest handoff
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: node26-${{ matrix.service }}-digest
           path: ${{ runner.temp }}/${{ matrix.service }}.digest
@@ -123,17 +123,17 @@ jobs:
       IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
     steps:
       - name: Check out source
-        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Sign in to Azure with workload identity
-        uses: azure/login@f5d393ae46f8fde4be8b75f32e3fc50e654ad0ca # v3.0.1
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ secrets.NODE26_AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.NODE26_AZURE_TENANT_ID }}
           subscription-id: ${{ vars.NODE26_AZURE_SUBSCRIPTION_ID }}
       - name: Download published digest
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: node26-${{ matrix.service }}-digest
           path: ${{ runner.temp }}/digest
