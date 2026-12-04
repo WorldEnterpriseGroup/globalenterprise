@@ -8,6 +8,16 @@ import {
   BlobSASPermissions,
   generateBlobSASQueryParameters,
 } from "@azure/storage-blob";
+import {
+  DEFAULTS as INTAKE_DEFAULTS,
+  DEFAULT_TEST_SINK_DOMAINS,
+  REJECTION_MESSAGES,
+  anonymizeIp,
+  createChallenge,
+  deriveChallengeKey,
+  screenDialogue,
+  slidingWindow,
+} from "./intake-guard.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -64,6 +74,20 @@ const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS || `${SITE_URL},htt
 const MAX_BODY_BYTES = boundedInteger(process.env.MAX_BODY_BYTES, 1_024, 64 * 1_024, 16 * 1_024);
 const RATE_LIMIT_PER_HOUR = boundedInteger(process.env.RATE_LIMIT_PER_HOUR, 1, 100, 5);
 const SAS_HOURS = boundedInteger(process.env.SAS_HOURS, 1, 72, 48);
+// Principal-dialogue spam controls (src/intake-guard.js). Per-IP and per-email
+// limits use RATE_LIMIT_PER_HOUR; the global cap bounds the mailbox even when
+// every post solves the proof-of-work from a fresh address.
+const INTAKE_LIMITS = Object.freeze({
+  perIpPerHour: RATE_LIMIT_PER_HOUR,
+  perEmailPerHour: RATE_LIMIT_PER_HOUR,
+  globalPerHour: boundedInteger(process.env.CONTACT_GLOBAL_LIMIT_PER_HOUR, 1, 1_000, INTAKE_DEFAULTS.globalPerHour),
+  minFillMs: boundedInteger(process.env.INTAKE_MIN_FILL_SECONDS, 1, 120, INTAKE_DEFAULTS.minFillMs / 1000) * 1000,
+  powMaxNumber: boundedInteger(process.env.INTAKE_POW_MAX_NUMBER, 1_000, 10_000_000, INTAKE_DEFAULTS.powMaxNumber),
+  challengeTtlMs: INTAKE_DEFAULTS.challengeTtlMs,
+});
+// Reserved RFC 2606 `.test` domains only: a sink address can never be a real mailbox.
+const INTAKE_TEST_SINK_DOMAINS = Object.freeze((process.env.INTAKE_TEST_SINK_DOMAINS || DEFAULT_TEST_SINK_DOMAINS.join(","))
+  .split(",").map((value) => value.trim().toLowerCase()).filter((value) => /^[a-z0-9.-]+\.test$/.test(value)));
 // The forms do not render a Turnstile widget until a site key is configured.
 // Keep the integration optional by default; honeypot, origin, rate, and WAF
 // controls still apply. Set TURNSTILE_REQUIRED=true only with a matching site key.
@@ -459,7 +483,7 @@ async function withDataverseContactLock(email, callback) {
   throw new Error("dataverse_contact_lock_busy");
 }
 
-async function enforceRateLimit(key) {
+async function enforceRateLimit(key, limit = RATE_LIMIT_PER_HOUR) {
   const blobName = `rate-limits/${hash(key)}.json`;
   const now = Date.now();
   const blob = container.getBlockBlobClient(blobName);
@@ -474,14 +498,81 @@ async function enforceRateLimit(key) {
   }
   const result = await withExistingBlobLease(blob, async (leaseId) => {
     const existing = (await readJson(blobName)) || { timestamps: [] };
-    const timestamps = existing.timestamps.filter((timestamp) => Number.isFinite(timestamp) && now - timestamp < HOUR_MS);
-    if (timestamps.length >= RATE_LIMIT_PER_HOUR) return false;
-    timestamps.push(now);
+    const timestamps = slidingWindow(existing.timestamps, now, limit, HOUR_MS);
+    if (!timestamps) return false;
     await writeJson(blobName, { timestamps }, { leaseId });
     return true;
   });
   if (result === null) throw new Error("rate_limit_lock_busy");
   return result;
+}
+
+let challengeKeyCache = null;
+
+async function intakeChallengeKey() {
+  if (challengeKeyCache) return challengeKeyCache;
+  const material = await secretValue(UNSUBSCRIBE_TOKEN_SECRET_NAME, "UNSUBSCRIBE_TOKEN_KEY") || await secretValue(NURTURE_WEBHOOK_SECRET_NAME, "NURTURE_WEBHOOK_SECRET");
+  challengeKeyCache = deriveChallengeKey(material);
+  return challengeKeyCache;
+}
+
+// A proof-of-work challenge is good for one submission. The marker blob is
+// created only if absent, so a replayed proof finds it and is refused.
+async function consumeIntakeChallenge(challengeId) {
+  const body = JSON.stringify({ usedAt: new Date().toISOString() });
+  try {
+    await container.getBlockBlobClient(`intake-challenges/${challengeId}.json`).upload(body, Buffer.byteLength(body), {
+      blobHTTPHeaders: { blobContentType: "application/json", blobCacheControl: "no-store" },
+      conditions: { ifNoneMatch: "*" },
+    });
+    return true;
+  } catch (error) {
+    if ([409, 412].includes(error?.statusCode)) return false;
+    throw error;
+  }
+}
+
+// Rejected posts are counted, never mailed: one JSON line per rejection in a
+// daily append blob (reason, outcome class, truncated salted IP hash). No
+// name, email or message text is kept.
+async function recordIntakeRejection(context, decision, remoteIp, route) {
+  const entry = { at: new Date().toISOString(), route, reason: decision.reason, outcome: decision.outcome, field: decision.field || null, ip: anonymizeIp(remoteIp) };
+  context?.warn?.("intake_rejected", entry);
+  if (!container) return;
+  try {
+    const ledger = container.getAppendBlobClient(`metrics/intake-rejections/${entry.at.slice(0, 10)}.jsonl`);
+    await ledger.createIfNotExists({ blobHTTPHeaders: { blobContentType: "application/x-ndjson", blobCacheControl: "no-store" } });
+    const line = `${JSON.stringify(entry)}\n`;
+    await ledger.appendBlock(line, Buffer.byteLength(line));
+  } catch (error) {
+    context?.error?.("Intake rejection ledger unavailable", { error: safeErrorCode(error) });
+  }
+}
+
+function isFormPost(request) {
+  return (request.headers.get("content-type") || "").includes("application/x-www-form-urlencoded");
+}
+
+// A browser that posted the form natively is sent back to the form with an
+// outcome class the page turns into a readable message; API callers get a
+// status code and the same message.
+function intakeRejectionResponse(request, decision, headers) {
+  const outcome = decision.outcome;
+  const outcomeHeaders = { ...headers, "X-Intake-Outcome": `rejected-${outcome}` };
+  if (isFormPost(request)) return response(303, "", { ...outcomeHeaders, Location: `${SITE_URL}/contact/?intake=${encodeURIComponent(outcome)}#contact-form` });
+  return response(outcome === "busy" ? 429 : 400, REJECTION_MESSAGES[outcome] || REJECTION_MESSAGES.verify, outcomeHeaders);
+}
+
+async function intakeChallenge(request, context) {
+  const headers = originHeaders(request);
+  if (rejectOrigin(request)) return response(403, "Origin not allowed", headers);
+  try {
+    const challenge = createChallenge({ key: await intakeChallengeKey(), ttlMs: INTAKE_LIMITS.challengeTtlMs, maxNumber: INTAKE_LIMITS.powMaxNumber });
+    return response(200, JSON.stringify(challenge), { ...headers, "content-type": "application/json" });
+  } catch (error) {
+    context?.error?.("Intake challenge unavailable", { error: safeErrorCode(error) });
+    return response(503, "Verification is temporarily unavailable. Please email info@globalenterprise.com.", headers);
+  }
 }
 
 async function verifyTurnstile(token, remoteIp) {
@@ -976,6 +1067,9 @@ async function notifyNurtureBridge(record) {
 async function briefRequest(request, context) {
   const headers = originHeaders(request);
   if (request.method === "OPTIONS") return response(204, "", headers);
+  // GET on an intake route issues the proof-of-work challenge for that route.
+  // It reuses the existing Front Door route patterns instead of adding a path.
+  if (request.method === "GET") return intakeChallenge(request, context);
   if (request.method !== "POST") return response(405, "Method not allowed", headers);
   if (rejectOrigin(request)) return response(403, "Origin not allowed", headers);
   if (!container || !blobService) return response(503, "Brief delivery is not configured", headers);
@@ -1086,46 +1180,38 @@ async function briefRequest(request, context) {
   return response(303, "", { ...headers, Location: next });
 }
 
-async function contactRequest(request, context, parsedBodyOverride = null) {
-  const headers = originHeaders(request);
-  if (request.method === "OPTIONS") return response(204, "", headers);
-  if (request.method !== "POST") return response(405, "Method not allowed", headers);
-  if (rejectOrigin(request)) return response(403, "Origin not allowed", headers);
-  if (!container || !blobService || !emailClient || !ACS_SENDER_ADDRESS) return response(503, "Contact delivery is not configured", headers);
+const CONTACT_SELECT_FIELDS = Object.freeze({
+  reader_role: "reader_role",
+  conversation_context: "context",
+  decision_horizon: "decision_horizon",
+  system_scale: "system_scale",
+});
 
-  const parsedBody = parsedBodyOverride || await parseBody(request);
-  if (parsedBody.error) return response(parsedBody.error === "body_too_large" ? 413 : 400, "Please submit a valid form.", headers);
-  const body = parsedBody.data;
-  if (clean(body._honey, 50)) return response(400, "Unable to process this request", headers);
+function knownContactValue(field, value) {
+  const taxonomy = CONTACT_SELECT_FIELDS[field];
+  return Boolean(taxonomy && hasKnownFormValue(value, taxonomy));
+}
 
-  const email = clean(body.email, 320).toLowerCase();
-  const name = clean(body.name, 160);
-  const title = clean(body.title, 160);
-  const organization = clean(body.organization, 200);
-  const contactTaxonomy = parseContactTaxonomy(body);
-  const readerRole = contactTaxonomy?.readerRoleLabel || "";
-  const contextValue = contactTaxonomy?.conversationContextLabel || "";
-  const mandate = cleanMultiline(body.mandate, 4000);
-  const decisionHorizon = displayFormValue(body.decision_horizon, "decision_horizon");
-  const systemScale = displayFormValue(body.system_scale, "system_scale");
-  const consent = clean(body.consent, 20).toLowerCase();
-  const sourceUrl = sanitizeSourceUrl(body.source_url || request.headers.get("referer"));
-  const remoteIp = clientIp(request);
-
-  if (!name || !title || !organization || !contactTaxonomy || mandate.length < 20 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || consent !== "yes") {
-    return response(400, "Please provide the required dialogue context and consent.", headers);
+/**
+ * Screen and deliver one principal-dialogue post. Side effects are injected so
+ * tests can prove that a rejected or test-sink post never reaches the mailer.
+ *
+ * deps: screen (screenDialogue deps), recordRejection(decision),
+ *       writeRecord(path, record), sendEmail(record), syncDataverse(record) | null
+ * Returns { kind: "rejected", decision } | { kind: "sink", id } |
+ *         { kind: "accepted", id } | { kind: "delivery_failed", id }
+ */
+async function processDialogue(body, { remoteIp = "", sourceUrl = "", now = new Date() } = {}, deps) {
+  const input = { ...body };
+  if (!input.conversation_context && input.context) input.conversation_context = input.context;
+  const decision = await screenDialogue(input, { remoteIp, now: now.getTime(), deps: deps.screen });
+  if (!decision.ok) {
+    await deps.recordRejection(decision);
+    return { kind: "rejected", decision };
   }
-  if (!(await verifyTurnstile(clean(body["cf-turnstile-response"], 4096), remoteIp))) return response(400, "Please complete the verification challenge.", headers);
-  try {
-    if (!(await enforceRateLimit(`contact-ip:${remoteIp || "unknown"}`)) || !(await enforceRateLimit(`contact-email:${email}`))) return response(429, "Please try again later.", headers);
-  } catch (error) {
-    context.error("Contact rate limit unavailable", { error: safeErrorCode(error) });
-    return response(error?.message === "rate_limit_lock_busy" ? 429 : 503, "Please try again later.", headers);
-  }
-
+  const { fields } = decision;
+  const contactTaxonomy = parseContactTaxonomy(input);
   const id = crypto.randomUUID();
-  const now = new Date();
-  const contactPath = `contacts/${now.toISOString().slice(0, 7)}/${id}.json`;
   const record = {
     id,
     createdAt: now.toISOString(),
@@ -1133,42 +1219,103 @@ async function contactRequest(request, context, parsedBodyOverride = null) {
     report: "Principal dialogue",
     reportSlug: "principal-dialogue",
     formKind: "principal-dialogue",
-    email,
-    name,
-    title,
-    organization,
-    context: contextValue,
+    email: fields.email,
+    name: fields.name,
+    title: fields.title,
+    organization: fields.organization,
+    context: contactTaxonomy?.conversationContextLabel || "",
     qualification: contactTaxonomy,
-    mandate,
-    decisionHorizon,
-    systemScale,
+    mandate: fields.mandate,
+    decisionHorizon: displayFormValue(fields.decision_horizon, "decision_horizon"),
+    systemScale: displayFormValue(fields.system_scale, "system_scale"),
     sourceUrl,
     consent: { value: true, capturedAt: now.toISOString(), scope: "principal-dialogue" },
     delivery: { status: "pending" },
   };
-  await writeJson(contactPath, record);
 
+  // Test-sink posts passed every real check; they are stored apart from real
+  // contacts (outside the Dataverse sweep prefix) and are never mailed.
+  if (decision.sink) {
+    record.test = true;
+    record.delivery = { status: "test-sink" };
+    await deps.writeRecord(`intake-test-sink/${now.toISOString().slice(0, 7)}/${id}.json`, record);
+    return { kind: "sink", id };
+  }
+
+  const contactPath = `contacts/${now.toISOString().slice(0, 7)}/${id}.json`;
+  await deps.writeRecord(contactPath, record);
   try {
-    record.delivery = { status: "sent", sentAt: new Date().toISOString(), messageId: await sendContactEmail(record) };
+    record.delivery = { status: "sent", sentAt: new Date().toISOString(), messageId: await deps.sendEmail(record) };
   } catch (error) {
-    context.error("Contact delivery failed", { id, error: safeErrorCode(error) });
+    deps.log?.("Contact delivery failed", { id, error: safeErrorCode(error) });
     record.delivery = { status: "failed", failedAt: new Date().toISOString(), reason: "provider_unavailable" };
-    await writeJson(contactPath, record);
-    return response(503, "We received the request but could not route the email yet. Please try again shortly.", headers);
+    await deps.writeRecord(contactPath, record);
+    return { kind: "delivery_failed", id };
   }
 
   record.dataverseSync = dataverseRetryState(0, now.getTime());
-  if (dataverseConfigured()) {
+  if (deps.syncDataverse) {
     try {
-      const dataverse = await syncDataverse(record);
-      applyDataverseResult(record, dataverse, 0);
+      applyDataverseResult(record, await deps.syncDataverse(record), 0);
     } catch (error) {
-      context.error("Contact Dataverse sync failed", { id, error: safeErrorCode(error) });
+      deps.log?.("Contact Dataverse sync failed", { id, error: safeErrorCode(error) });
       record.dataverseSync = { ...dataverseRetryState(1), lastError: safeErrorCode(error) };
     }
   }
-  await writeJson(contactPath, record);
-  return response(303, "", { ...headers, Location: `${SITE_URL}/contact/thanks/` });
+  await deps.writeRecord(contactPath, record);
+  return { kind: "accepted", id };
+}
+
+async function contactRequest(request, context, parsedBodyOverride = null) {
+  const headers = originHeaders(request);
+  if (request.method === "OPTIONS") return response(204, "", headers);
+  if (request.method === "GET") return intakeChallenge(request, context);
+  if (request.method !== "POST") return response(405, "Method not allowed", headers);
+  if (rejectOrigin(request)) return response(403, "Origin not allowed", headers);
+  if (!container || !blobService || !emailClient || !ACS_SENDER_ADDRESS) return response(503, "Contact delivery is not configured", headers);
+
+  const parsedBody = parsedBodyOverride || await parseBody(request);
+  if (parsedBody.error) return response(parsedBody.error === "body_too_large" ? 413 : 400, "Please submit a valid form.", headers);
+  const body = parsedBody.data;
+  const remoteIp = clientIp(request);
+  // Turnstile stays off unless a site key is configured; it is checked only
+  // as an optional extra, never instead of the self-hosted controls.
+  if (!(await verifyTurnstile(clean(body["cf-turnstile-response"], 4096), remoteIp))) return response(400, "Please complete the verification challenge.", headers);
+
+  let key;
+  try {
+    key = await intakeChallengeKey();
+  } catch (error) {
+    context.error("Intake challenge key unavailable", { error: safeErrorCode(error) });
+    return response(503, "Verification is temporarily unavailable. Please email info@globalenterprise.com.", headers);
+  }
+
+  let result;
+  try {
+    result = await processDialogue(body, { remoteIp, sourceUrl: sanitizeSourceUrl(body.source_url || request.headers.get("referer")) }, {
+      screen: {
+        key,
+        knownValue: knownContactValue,
+        consumeChallenge: consumeIntakeChallenge,
+        rateLimit: enforceRateLimit,
+        limits: INTAKE_LIMITS,
+        sinkDomains: INTAKE_TEST_SINK_DOMAINS,
+      },
+      recordRejection: (decision) => recordIntakeRejection(context, decision, remoteIp, "contact"),
+      writeRecord: writeJson,
+      sendEmail: sendContactEmail,
+      syncDataverse: dataverseConfigured() ? syncDataverse : null,
+      log: (message, detail) => context.error(message, detail),
+    });
+  } catch (error) {
+    context.error("Contact intake unavailable", { error: safeErrorCode(error) });
+    return response(error?.message === "rate_limit_lock_busy" ? 429 : 503, "Please try again later.", headers);
+  }
+
+  if (result.kind === "rejected") return intakeRejectionResponse(request, result.decision, headers);
+  if (result.kind === "delivery_failed") return response(503, "We received the request but could not route the email yet. Please try again shortly.", headers);
+  const outcome = result.kind === "sink" ? "test-sink" : "accepted";
+  return response(303, "", { ...headers, "X-Intake-Outcome": outcome, Location: `${SITE_URL}/contact/thanks/` });
 }
 
 async function unsubscribe(request, context) {
@@ -1276,11 +1423,11 @@ async function contactDataverseSweep(context) {
   }
 }
 
-app.http("briefRequest", { methods: ["POST", "OPTIONS"], authLevel: "anonymous", route: "brief-request", handler: briefRequest });
-app.http("contactRequest", { methods: ["POST", "OPTIONS"], authLevel: "anonymous", route: "contact-request", handler: contactRequest });
+app.http("briefRequest", { methods: ["GET", "POST", "OPTIONS"], authLevel: "anonymous", route: "brief-request", handler: briefRequest });
+app.http("contactRequest", { methods: ["GET", "POST", "OPTIONS"], authLevel: "anonymous", route: "contact-request", handler: contactRequest });
 app.http("unsubscribe", { methods: ["GET", "POST", "OPTIONS"], authLevel: "anonymous", route: "unsubscribe", handler: unsubscribe });
 app.http("health", { methods: ["GET"], authLevel: "anonymous", route: "health", handler: health });
 app.timer("nurtureSweep", { schedule: "0 0 * * *", handler: nurtureSweep, runOnStartup: false, useMonitor: true });
 app.timer("contactDataverseSweep", { schedule: "0 */15 * * * *", handler: contactDataverseSweep, runOnStartup: false, useMonitor: true });
 
-export { briefRequest, buildDataverseContactFields, buildDataverseEngagement, contactDataverseSweep, contactRequest, dataverseRetryState, displayFormValue, health, isCorporateEmail, nurtureSweep, parseContactTaxonomy, renderContactEmail, renderEmail, selectDataverseContact, syncContactDataverseRecord, unsubscribe };
+export { briefRequest, buildDataverseContactFields, buildDataverseEngagement, contactDataverseSweep, contactRequest, dataverseRetryState, displayFormValue, health, isCorporateEmail, knownContactValue, nurtureSweep, parseContactTaxonomy, processDialogue, renderContactEmail, renderEmail, selectDataverseContact, syncContactDataverseRecord, unsubscribe };

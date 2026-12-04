@@ -86,6 +86,22 @@ The Function origin itself accepts application traffic only when Azure Front Doo
 
 The Front Door WAF should receive a rate-limit rule for the brief POST route. Keep the Function's application-level rate limit as a second control because the edge is shared.
 
+## Principal-dialogue spam screen (hypervoid/atlas#90)
+
+Every principal-dialogue post passes `screenDialogue` in `function/src/intake-guard.js` before anything is stored or mailed. The checks run in this order, and the first failure decides:
+
+1. **Honeypot.** `_honey` must be empty. On the page it sits in an `aria-hidden`, `inert` wrapper, so screen readers and keyboards never reach it.
+2. **Proof-of-work and minimum fill time.** The page fetches a challenge from `GET` on the form's own action URL (`/api/brief-request` or `/api/contact-request`; there is no new Front Door route) and solves it with WebCrypto in `public/scripts/intake-challenge.js`. The format is self-hosted and compatible with Altcha v1 (SHA-256, at most 100 000 hashes). No vendor sees visitor data. The challenge salt carries its HMAC-signed issue and expiry times, so the server also refuses a post sent less than `INTAKE_MIN_FILL_SECONDS` (default 5) after the page loaded, or more than 2 hours later. The HMAC key comes from the existing unsubscribe/nurture Key Vault secret through HKDF, so no new secret is needed.
+3. **Fields.** Every field is checked for required, length, format and allowed select values. A line break or control character in a single-line field is refused as header injection rather than stripped. Names and titles may not contain links. An organization may have a domain-style name (`Booking.com`) but no scheme, `www` or markup. The mandate needs at least 20 characters of prose, no HTML or BBCode anchors, and at most one URL.
+4. **Single use.** Each solved challenge is accepted once (`intake-challenges/<sha>.json`, written with `If-None-Match: *`).
+5. **Rate limits.** At most `RATE_LIMIT_PER_HOUR` posts per IP and per email, and at most `CONTACT_GLOBAL_LIMIT_PER_HOUR` (default 30) across all clients, kept in the existing blob-lease windows. The Front Door WAF rule `RateLimitGlobalEnterpriseBriefs` stays as the edge limit.
+
+A rejected post is never stored as a contact and never mailed. The handler logs it and appends a line to `metrics/intake-rejections/YYYY-MM-DD.jsonl` with the reason, its class and field, and a 12-character salted IP hash; no name, email or text is kept. A browser that posted natively is sent back to `/contact/?intake=<verify|fields|links|busy>#contact-form`, where the page shows a readable message. JSON callers get `400`, or `429` when busy. Every response carries `X-Intake-Outcome` (`accepted`, `test-sink` or `rejected-<class>`).
+
+**Test sink.** Posts from an address on a reserved `.test` domain in `INTAKE_TEST_SINK_DOMAINS` (default `e2e.globalenterprise.test`) pass every check, except that they are exempt from the global cap. They are stored under `intake-test-sink/YYYY-MM/` with `test: true`, are never mailed and are never projected to Dataverse. The live CI job `contact-intake-e2e` (`e2e/intake.spec.mjs`) uses only this domain. It runs after each release and checks that a genuine post reaches the thank-you page, and that honeypot, too-fast and link-only posts are rejected.
+
+**Release order.** Deploy the Function first, then merge the site. Until the site is live, the old page sends no proof and is rejected; no genuine enquiry has arrived in the 30 days before the fix. The page CSP `connect-src` must include `https://briefs.globalenterprise.com`, in `public/_headers`, `src/layouts/Base.astro` and the Cloudflare rule applied by `npm run edge:security`.
+
 ## Dynamics 365 recommendation
 
 The Function writes a minimal lead event and consented nurture state to Blob Storage, then projects the accepted event directly into Dream Dataverse with its user-assigned managed identity. Principal-dialogue records use a separate contact outbox with bounded retry and human-review handling for ambiguous identity matches; they never enter report nurture. `NURTURE_WEBHOOK_URL` remains an optional HMAC extension for a separately reviewed downstream workflow; it is not required for the CRM write path.
