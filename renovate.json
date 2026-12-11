@@ -3,7 +3,9 @@
   "extends": [
     "local>FocusApiary/dot-github:renovate-default"
   ],
-  "baseBranches": ["gh-pages"],
+  "baseBranches": [
+    "gh-pages"
+  ],
   "automerge": false,
   "lockFileMaintenance": {
     "automerge": false

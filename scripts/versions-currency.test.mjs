@@ -75,11 +75,11 @@ for (const s of SUB_PINS) {
   });
 }
 
-// Majors and image pairs (Overview#24). helmet 9 reviewed: contentSecurityPolicy and
-// crossOriginEmbedderPolicy options used by ringomeet/server.mjs are unchanged in its README.
-test("ringomeet helmet is pinned at 9.0.0 (major reviewed)", () => {
+// Majors and image pairs (Overview#24). helmet 9.0.0 is a major: it goes in its own reviewed MR,
+// so this refresh holds helmet at 8.3.0 (see the commit message).
+test("ringomeet helmet is held at 8.3.0 (major 9.0.0 in its own MR)", () => {
   const l = JSON.parse(readFileSync(join(root, "infra/node26-modernization/ringomeet/package-lock.json"), "utf8"));
-  assert.equal(l.packages["node_modules/helmet"]?.version, "9.0.0");
+  assert.equal(l.packages["node_modules/helmet"]?.version, "8.3.0");
 });
 test("e2e Playwright version matches the CI Playwright image tag", () => {
   const l = JSON.parse(readFileSync(join(root, "e2e/package-lock.json"), "utf8"));
