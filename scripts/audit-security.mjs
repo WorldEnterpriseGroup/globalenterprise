@@ -265,6 +265,20 @@ async function htmlFiles(directory) {
   return files;
 }
 
+// Standalone pages in public/ bypass the layout, so each carries its own copy of
+// the CSP. Checked from source, so a merge request fails without a site build.
+async function validatePublicPages() {
+  const publicPath = new URL("public/", root);
+  for (const path of await htmlFiles(publicPath)) {
+    const source = await readFile(path, "utf8");
+    const tag = source.match(/<meta\b[^>]*http-equiv\s*=\s*["']Content-Security-Policy["'][^>]*>/i)?.[0];
+    const content = tag?.match(/\bcontent\s*=\s*"([^"]*)"/i)?.[1];
+    if (content && canonicalDocumentCsp && content.trim() !== canonicalDocumentCsp.trim()) {
+      fail(`public/${path.pathname.slice(publicPath.pathname.length)}: document-level CSP does not match the public/_headers CSP contract`);
+    }
+  }
+}
+
 async function validateBuiltOutput() {
   try {
     await access(distPath);
@@ -315,6 +329,7 @@ await validateGitHubPagesDotfiles();
 const securityTxtSource = await readRequired(securityTxtPath, "public/.well-known/security.txt");
 if (securityTxtSource) validateSecurityTxt(securityTxtSource);
 
+await validatePublicPages();
 await validateLive();
 await validateBuiltOutput();
 
