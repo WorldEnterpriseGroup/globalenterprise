@@ -59,7 +59,7 @@ var tags = {
   dataClassification: 'lead-metadata'
 }
 
-resource briefResourceGroup 'Microsoft.Resources/resourceGroups@2024-03-01' = {
+resource briefResourceGroup 'Microsoft.Resources/resourceGroups@2024-07-01' = {
   name: resourceGroupName
   location: location
   tags: tags
