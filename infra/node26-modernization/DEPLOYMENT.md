@@ -6,7 +6,7 @@ Updated August 13, 2026.
 
 Azure App Service and Azure Functions' built-in Windows/Linux runtime catalogs do not expose Node 26. The Node project currently lists Node 26 as Current, with LTS scheduled for October 2026. Changing `WEBSITE_NODE_DEFAULT_VERSION` alone therefore cannot produce a real Node 26 deployment and caused RingoMeet's old IISNode bundle to fail under the newer built-in runtime.
 
-The production-compatible path is an explicit `node:26.5.0-alpine` container, pinned to digest `sha256:e88a35be04478413b7c71c455cd9865de9b9360e1f43456be5951032d7ac1a66`, running on the Azure Container Apps Consumption profile.
+The production-compatible path is an explicit `node:26.15.0-alpine` container, pinned to digest `sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e`, running on the Azure Container Apps Consumption profile.
 
 ## Azure topology
 
@@ -59,7 +59,7 @@ The reviewed pipeline definition is [`.github/workflows/node26-release.yml`](../
 
 The release sequence is:
 
-1. Run each service's tests and `npm audit --audit-level=high` inside the exact pinned `node:26.5.0-alpine` image.
+1. Run each service's tests and `npm audit --audit-level=high` inside the exact pinned `node:26.15.0-alpine` image.
 2. Build each image with the pinned Alpine base, `linux/amd64`, BuildKit, provenance/SBOM output disabled for deterministic legacy Container Apps compatibility, and no source secrets.
 3. Push the immutable commit/input tag to `acrglobalapps`.
 4. Resolve the ACR manifest digest after the push. The digest handoff is uploaded as a short-lived workflow artifact; deployment never reconstructs it from a tag. The input tag is re-resolved immediately before mutation and must still match the handed-off digest.

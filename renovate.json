@@ -1,0 +1,53 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>FocusApiary/dot-github:renovate-default"
+  ],
+  "baseBranches": [
+    "gh-pages"
+  ],
+  "automerge": false,
+  "lockFileMaintenance": {
+    "automerge": false
+  },
+  "packageRules": [
+    {
+      "description": "gh-pages is the public live site: a person merges every change here (Overview#24, infrastructure#1169); Renovate opens the MRs, never merges.",
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest",
+        "lockFileMaintenance",
+        "rollback",
+        "bump",
+        "replacement"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "TypeScript stays on 6.x: @astrojs/check 0.9.12 (the newest release) declares peerDependencies typescript ^5.0.0 || ^6.0.0, so typescript 7 fails npm ci with ERESOLVE and breaks `astro check`. Lift this rule as soon as an @astrojs/check release accepts typescript 7 (Overview#24). Revisit by 2027-02-28.",
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "allowedVersions": "<7.0.0"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track the DroidOpsInc/launch-sequence include, pinned to a full commit SHA with its tag in a trailing comment (`ref: <sha> # tag vX.Y.Z`), so Renovate proposes the new tag and its commit together.",
+      "managerFilePatterns": [
+        "/(^|/)\\.gitlab-ci\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "project: '?DroidOpsInc/launch-sequence'?\\s*\\n\\s*ref: '?(?<currentDigest>[0-9a-f]{40})'?\\s*# tag (?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "DroidOpsInc/launch-sequence",
+      "datasourceTemplate": "gitlab-tags",
+      "registryUrlTemplate": "https://git.developerdojo.org"
+    }
+  ]
+}

@@ -17,7 +17,7 @@ Keep source secrets in `omlab-secrets` and reference them from Container Apps th
 
 The release control plane is under [`ci/`](ci/):
 
-- `test-node26.sh` runs both services' tests and `npm audit --audit-level=high` inside the exact pinned Node `26.5.0` Alpine image;
+- `test-node26.sh` runs both services' tests and `npm audit --audit-level=high` inside the exact pinned Node `26.15.0` Alpine image;
 - `build-and-push.sh` verifies the Dockerfile base digest, builds `linux/amd64` with BuildKit, pushes the requested input tag to `acrglobalapps`, and resolves the post-push ACR manifest digest;
 - `deploy-by-digest.sh` refuses mutation without `DEPLOY_APPROVED=true`, captures the current image as an immutable digest, and updates the named Container App by digest only;
 - `wait-ready.sh` requires the new revision to be Running, Healthy, and Azure's `latestReadyRevisionName` before continuing;
