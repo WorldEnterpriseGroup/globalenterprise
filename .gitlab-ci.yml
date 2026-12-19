@@ -21,7 +21,7 @@ stages:
 # rejected and test-sink posts never reach the mailer.
 function-unit:
   stage: test
-  image: "${IMAGE_REGISTRY}/dockerhub-proxy/library/node:24-alpine"
+  image: "${IMAGE_REGISTRY}/dockerhub-proxy/library/node:26-alpine"
   needs: []
   script:
     - cd infra/brief-delivery/function
@@ -35,7 +35,7 @@ function-unit:
 # stops publishing. Run its source half here so the merge request fails instead.
 security-config:
   stage: test
-  image: "${IMAGE_REGISTRY}/dockerhub-proxy/library/node:24-alpine"
+  image: "${IMAGE_REGISTRY}/dockerhub-proxy/library/node:26-alpine"
   needs: []
   script:
     - node scripts/audit-security.mjs
