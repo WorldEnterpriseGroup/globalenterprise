@@ -31,6 +31,18 @@ function-unit:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
+# The GitHub deploy runs this audit after the merge, where a failure silently
+# stops publishing. Run its source half here so the merge request fails instead.
+security-config:
+  stage: test
+  image: "${IMAGE_REGISTRY}/dockerhub-proxy/library/node:24-alpine"
+  needs: []
+  script:
+    - node scripts/audit-security.mjs
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
 # Live browser check of https://globalenterprise.com/contact/ after a release.
 # Every submission goes to the reserved .test sink domain, which the handler
 # stores apart and never mails; rejected posts are never mailed either.
