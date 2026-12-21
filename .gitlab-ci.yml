@@ -1,6 +1,6 @@
 include:
   - project: 'DroidOpsInc/launch-sequence'
-    ref: 84982e0414f79b0202b8977b626c2d95d361521f # tag v0.9.5, verified immutable Launch Sequence commit
+    ref: 6e139f4332351d4237c9d074257c276f0f249dee # tag v0.9.6, verified immutable Launch Sequence commit
     file: '/pipelines/static-site.yml'
 variables:
   GITHUB_REPO: "WorldEnterpriseGroup/globalenterprise"
