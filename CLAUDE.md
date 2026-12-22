@@ -390,16 +390,21 @@ Key levers: preload hero image, set `width`/`height` on all images, `defer` scri
 
 ## Git Workflow
 
-Push directly to `gh-pages`. No branches, no PRs. Changes go live immediately.
+Change `gh-pages` through a merge request, never a direct push. Merged changes go live.
 
-```bash
-git add -A && git commit -m "description of changes" && git push origin gh-pages
-```
+## Landing on `gh-pages`
+`gh-pages` is the public live site. Rule from Atlas, 2026-12-22 (WorldEnterpriseGroup/Overview#22 note 1043975):
+- An agent may land a merge request on `gh-pages` through `hyperharness ship` only with a written Admiral ruling for that merge request and that head, with checks green on it. Without one, a person merges.
+- Only dependency, CI and script changes. Changes to the site's words, prices, photos, forms, payments or legal text still need a person.
+- Read the live checks on `gh-pages` after the merge; fix a failure forward.
+- This covers only mtcottages and globalenterprise. Renovate automerge stays off.
+- It changes no access: ship as the seat's own account, never a person's account or an administrator token, and change no branch setting to get past a refusal.
+- GitLab does not let seats merge here yet (FocusApiary/infrastructure#1714).
 
 ## Deployment
 
 - **Hosting**: GitHub Pages (static files only — no server-side code)
-- **Deploy trigger**: Push to `gh-pages` branch
+- **Deploy trigger**: Merge to `gh-pages` branch
 - **Custom domains**: Configured via `CNAME` file — **NEVER delete or modify it**
 
 ## What NOT To Do
