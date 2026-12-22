@@ -43,12 +43,25 @@ security-config:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
+# The live form test below only runs after the merge. Fail here when its browser
+# image does not match the Playwright package it installs (#23).
+playwright-image:
+  stage: test
+  image: "${IMAGE_REGISTRY}/dockerhub-proxy/library/node:26-alpine"
+  needs: []
+  script:
+    - node --test scripts/check-playwright-image.test.mjs
+    - node scripts/check-playwright-image.mjs
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
 # Live browser check of https://globalenterprise.com/contact/ after a release.
 # Every submission goes to the reserved .test sink domain, which the handler
 # stores apart and never mails; rejected posts are never mailed either.
 contact-intake-e2e:
   stage: live
-  image: "${IMAGE_REGISTRY}/mcr-proxy/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe"
+  image: "${IMAGE_REGISTRY}/mcr-proxy/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199"
   needs:
     - job: mirror
       artifacts: false
