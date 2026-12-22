@@ -15,7 +15,7 @@
   },
   "packageRules": [
     {
-      "description": "gh-pages is the public live site; Renovate opens the MRs, never merges. Who may land one (Atlas, WorldEnterpriseGroup/Overview#22 note 1043975): a person, or an agent through `hyperharness ship` with a written Admiral ruling for that merge request and head and checks green on it; dependency, CI and script changes only, never the site's words, prices, photos, forms, payments or legal text; read the gh-pages live checks after the merge and fix a failure forward; this covers only mtcottages and globalenterprise; ship as the seat's own account, never a person's account or an administrator token, and change no branch setting to get past a refusal. GitLab does not let seats merge here yet (FocusApiary/infrastructure#1714).",
+      "description": "gh-pages is the public live site; Renovate opens the MRs, never merges. Who may land one (Atlas, WorldEnterpriseGroup/Overview#22 note 1043975): a person, or an agent through `hyperharness ship` with a written Admiral ruling for that merge request and head and checks green on it; dependency, CI and script changes only, never the site's words, prices, photos, forms, payments or legal text; read the gh-pages live checks after the merge and fix a failure forward; this covers only mtcottages and globalenterprise; ship as the seat's own account, never a person's account or an administrator token, and change no branch setting to get past a refusal.",
       "matchUpdateTypes": [
         "major",
         "minor",

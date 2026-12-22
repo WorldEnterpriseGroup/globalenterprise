@@ -399,8 +399,6 @@ Change `gh-pages` through a merge request, never a direct push. Merged changes g
 - Read the live checks on `gh-pages` after the merge; fix a failure forward.
 - This covers only mtcottages and globalenterprise. Renovate automerge stays off.
 - It changes no access: ship as the seat's own account, never a person's account or an administrator token, and change no branch setting to get past a refusal.
-- GitLab does not let seats merge here yet (FocusApiary/infrastructure#1714).
-
 ## Deployment
 
 - **Hosting**: GitHub Pages (static files only — no server-side code)
