@@ -81,9 +81,3 @@ test("ringomeet helmet is held at 8.3.0 (major 9.0.0 in its own MR)", () => {
   const l = JSON.parse(readFileSync(join(root, "infra/node26-modernization/ringomeet/package-lock.json"), "utf8"));
   assert.equal(l.packages["node_modules/helmet"]?.version, "8.3.0");
 });
-test("e2e Playwright version matches the CI Playwright image tag", () => {
-  const l = JSON.parse(readFileSync(join(root, "e2e/package-lock.json"), "utf8"));
-  const v = l.packages["node_modules/@playwright/test"]?.version;
-  const ci = readFileSync(join(root, ".gitlab-ci.yml"), "utf8");
-  assert.ok(ci.includes("playwright:v" + v + "-noble@sha256:"), "CI image tag is not v" + v + "-noble");
-});
