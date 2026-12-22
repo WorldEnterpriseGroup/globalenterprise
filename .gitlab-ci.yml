@@ -56,15 +56,6 @@ playwright-image:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
-# TEMPORARY, removed before this MR is ready (#23): run the live form test,
-# unchanged, on the merge request. It sends test-sink addresses only.
-contact-intake-e2e-proof:
-  extends: contact-intake-e2e
-  stage: test
-  needs: []
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-
 # Live browser check of https://globalenterprise.com/contact/ after a release.
 # Every submission goes to the reserved .test sink domain, which the handler
 # stores apart and never mails; rejected posts are never mailed either.
