@@ -10,6 +10,9 @@
   "lockFileMaintenance": {
     "automerge": false
   },
+  "registryAliases": {
+    "${IMAGE_REGISTRY}/mcr-proxy": "mcr.microsoft.com"
+  },
   "packageRules": [
     {
       "description": "gh-pages is the public live site: a person merges every change here (Overview#24, infrastructure#1169); Renovate opens the MRs, never merges.",
@@ -33,6 +36,14 @@
         "typescript"
       ],
       "allowedVersions": "<7.0.0"
+    },
+    {
+      "description": "The live form test runs @playwright/test inside the Playwright image, so both move in one MR (globalenterprise#23). No release-age wait: mcr.microsoft.com publishes no timestamps, so a wait would hold back only the npm half.",
+      "matchFileNames": [".gitlab-ci.yml", "e2e/package.json"],
+      "matchPackageNames": ["@playwright/test", "mcr.microsoft.com/playwright"],
+      "groupName": "playwright",
+      "groupSlug": "playwright",
+      "minimumReleaseAge": null
     }
   ],
   "customManagers": [
