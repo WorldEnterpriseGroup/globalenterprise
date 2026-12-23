@@ -31,6 +31,18 @@ function-unit:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
+# Every test under scripts/, version pins included, so a stale or wrong pin fails
+# the merge request (#24). The tests need Node only, no npm install.
+script-tests:
+  stage: test
+  image: "${IMAGE_REGISTRY}/dockerhub-proxy/library/node:26-alpine"
+  needs: []
+  script:
+    - node --test scripts/*.test.mjs
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
 # The GitHub deploy runs this audit after the merge, where a failure silently
 # stops publishing. Run its source half here so the merge request fails instead.
 security-config:
@@ -50,7 +62,6 @@ playwright-image:
   image: "${IMAGE_REGISTRY}/dockerhub-proxy/library/node:26-alpine"
   needs: []
   script:
-    - node --test scripts/check-playwright-image.test.mjs
     - node scripts/check-playwright-image.mjs
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
