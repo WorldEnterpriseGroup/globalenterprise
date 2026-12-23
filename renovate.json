@@ -7,6 +7,7 @@
     "gh-pages"
   ],
   "automerge": false,
+  "prHeader": "Do not merge without a written Admiral ruling for this head (WorldEnterpriseGroup/Overview#55).",
   "lockFileMaintenance": {
     "automerge": false
   },
