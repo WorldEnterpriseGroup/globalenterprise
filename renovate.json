@@ -59,6 +59,16 @@
       "depNameTemplate": "DroidOpsInc/launch-sequence",
       "datasourceTemplate": "gitlab-tags",
       "registryUrlTemplate": "https://git.developerdojo.org"
+    },
+    {
+      "customType": "regex",
+      "description": "Move the versions recorded in scripts/versions-currency.test.mjs in the same MR as the lockfiles (globalenterprise#24).",
+      "managerFilePatterns": ["/(^|/)scripts/versions-currency\\.test\\.mjs$/"],
+      "matchStrings": [
+        "\"(?<depName>[^\"]+)\": \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\"",
+        "name: \"(?<depName>[^\"]+)\", want: \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "npm"
     }
   ]
 }
