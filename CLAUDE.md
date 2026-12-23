@@ -395,6 +395,7 @@ Change `gh-pages` through a merge request, never a direct push. Merged changes g
 ## Landing on `gh-pages`
 `gh-pages` is the public live site. Rule from Atlas, 2026-12-22 (WorldEnterpriseGroup/Overview#22 note 1043975):
 - An agent may land a merge request on `gh-pages` through `hyperharness ship` only with a written Admiral ruling for that merge request and that head, with checks green on it. Without one, a person merges.
+- Hold: when you open such a merge request, keep it a Draft and run `hyperharness hold set --ref WorldEnterpriseGroup/globalenterprise!<iid> --as weg --reason "<why>"` at once. The WEG Commander releases it (`hyperharness hold release`) when the ruling for that head is written; a new head needs the hold again. Renovate's merge requests do not get the label on their own (WorldEnterpriseGroup/Overview#55).
 - Only dependency, CI and script changes. Changes to the site's words, prices, photos, forms, payments or legal text still need a person.
 - Read the live checks on `gh-pages` after the merge; fix a failure forward.
 - This covers only mtcottages and globalenterprise. Renovate automerge stays off.
