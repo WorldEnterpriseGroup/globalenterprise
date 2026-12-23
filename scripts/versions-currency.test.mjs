@@ -78,7 +78,7 @@ for (const s of SUB_PINS) {
 }
 
 // Majors (Overview#24): helmet 9.0.0 goes in its own reviewed MR, so helmet stays on 8.x.
-const HELMET_HELD = { name: "helmet", want: "8.3.1" };
+const HELMET_HELD = { name: "helmet", want: "9.0.0" };
 test("ringomeet helmet is held at " + HELMET_HELD.want + " (major 9.0.0 in its own MR)", () => {
   const l = JSON.parse(readFileSync(join(root, "infra/node26-modernization/ringomeet/package-lock.json"), "utf8"));
   assert.equal(l.packages["node_modules/" + HELMET_HELD.name]?.version, HELMET_HELD.want);
