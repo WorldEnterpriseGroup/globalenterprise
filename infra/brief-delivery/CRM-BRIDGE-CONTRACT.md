@@ -1,60 +1,12 @@
 # Dataverse bridge contract
 
-Status: live contract for the direct managed-identity bridge; also used by the optional `NURTURE_WEBHOOK_URL` extension.
+Status: live contract for the direct managed-identity bridge.
 
-This contract is intentionally separate from the delivery ledger. The Function remains the delivery system of record and projects the accepted `brief.requested` event directly to Dream Dataverse with its UAI. When `NURTURE_WEBHOOK_URL` is configured, it also emits the HMAC-protected event below for a private downstream bridge. Every consumer must validate the event, project only the fields below, and write Dataverse by request ID. Principal-dialogue requests use the separate [`dataverse-principal-dialogue.schema.json`](./dataverse-principal-dialogue.schema.json) contract and never enter this report-nurture event path.
-
-## Boundary and assumptions
-
-The optional webhook posts this shape after the email send succeeds and the direct Dataverse projection has been attempted:
-
-```json
-{
-  "eventType": "brief.requested",
-  "occurredAt": "2026-08-11T15:04:05.000Z",
-  "record": {
-    "id": "request UUID",
-    "createdAt": "2026-08-11T15:04:05.000Z",
-    "email": "person@example.com",
-    "name": "Example Person",
-    "organization": "Example Organization",
-    "context": "operating context supplied by the requester",
-    "report": "AI Governance Controls",
-    "reportSlug": "ai-governance-controls",
-    "formKind": "report-request",
-    "sourceUrl": "https://globalenterprise.com/resources/ai-governance-controls/",
-    "consent": {
-      "value": true,
-      "capturedAt": "2026-08-11T15:04:05.000Z",
-      "scope": "report-specific-follow-up"
-    },
-    "delivery": {
-      "status": "sent",
-      "sentAt": "2026-08-11T15:04:06.000Z",
-      "messageId": "provider delivery identifier",
-      "expiresAt": "2026-08-13T15:04:06.000Z"
-    },
-    "nurture": { "status": "active", "nextStage": 1, "stages": [] }
-  }
-}
-```
-
-The example is illustrative. Do not copy it into telemetry or use it as a Dataverse row. The webhook signature is sent in `x-globalenterprise-signature`, calculated over the exact raw request body. It is not part of the JSON event and must never be copied into Dataverse.
-
-The bridge must:
-
-1. accept only `eventType = brief.requested` over HTTPS;
-2. verify the HMAC over the raw body before parsing or logging it;
-3. reject a missing or invalid signature, malformed event, invalid email, or consent other than the exact value and scope described below;
-4. project only the canonical payload in [`dataverse-bridge-contract.schema.json`](./dataverse-bridge-contract.schema.json);
-5. upsert one `GE Brief Engagement` row using `ge_request_id` as an alternate key; and
-6. return success for a replay of the same request after the first upsert has completed.
-
-If the chosen Logic App connector cannot validate the current HMAC contract without exposing the raw body or secret in run history, place a private validation/projection boundary in front of it. Do not weaken the signature check or move the secret into the event body.
+This contract is intentionally separate from the delivery ledger. The Function remains the delivery system of record and projects the accepted `brief.requested` event directly to Dream Dataverse with its UAI. Every consumer must validate the event, project only the fields below, and write Dataverse by request ID. Principal-dialogue requests use the separate [`dataverse-principal-dialogue.schema.json`](./dataverse-principal-dialogue.schema.json) contract and never enter this report-nurture event path.
 
 ## Canonical projected event
 
-The bridge should derive this small event and use it as the only input to Dataverse. The source `record` is an input envelope, not a CRM schema.
+The bridge should derive this small event and use it as the only input to Dataverse. The Function's lead record is its source, not a CRM schema.
 
 ```json
 {
@@ -100,7 +52,7 @@ The bridge should derive this small event and use it as the only input to Datave
 
 `emailHash` is a deterministic deduplication aid, not anonymization. The bridge may use the normalized email for safe Lead/Contact resolution, but it should not write the raw email into `GE Brief Engagement` if the native Lead or Contact record can own it. Raw email belongs only in the protected integration path and the CRM identity record required by the approved environment.
 
-The projection deliberately excludes `delivery.messageId`, `delivery.expiresAt`, the whole `nurture` object, and any unknown source properties. It must also reject or drop any property named `unsubscribeToken`, `unsubscribeHash`, `unsubscribeUrl`, `sas`, `sasUrl`, `blobPath`, `privateBlobPath`, `pdfUrl`, `pdfLink`, `webhookSecret`, or `signature`.
+The projection deliberately excludes `delivery.messageId`, `delivery.expiresAt`, the whole `nurture` object, and any unknown source properties. It must also reject or drop any property named `unsubscribeToken`, `unsubscribeHash`, `unsubscribeUrl`, `sas`, `sasUrl`, `blobPath`, `privateBlobPath`, `pdfUrl`, or `pdfLink`.
 
 ## Principal-dialogue projection
 
@@ -171,7 +123,6 @@ The following are delivery or security artifacts and must not be stored in Datav
 - PDF bytes or a PDF filename when it reveals a private storage convention;
 - any SAS URL, SAS query string, Blob URL, Blob path, or container name;
 - `unsubscribeToken`, `unsubscribeHash`, or `unsubscribeUrl`;
-- the webhook secret or the HMAC signature;
 - raw request bodies in normal application logs;
 - provider message IDs unless a separately approved delivery-reconciliation field is needed; and
 - the Function’s full `nurture` object, including due dates and stage internals.
@@ -180,6 +131,6 @@ The bridge may retain a short-lived correlation ID equal to `eventId` in protect
 
 ## Failure and replay behavior
 
-Return a retryable failure for Dataverse throttling, timeout, or a transient 5xx. Retry the identical canonical event with the same `ge_request_id` and bounded backoff. Return a non-retryable 4xx for invalid HMAC, unsupported event type, invalid consent, invalid report key, schema violation, or secret-like fields in the projected payload.
+Return a retryable failure for Dataverse throttling, timeout, or a transient 5xx. Retry the identical canonical event with the same `ge_request_id` and bounded backoff. Return a non-retryable 4xx for unsupported event type, invalid consent, invalid report key, schema violation, or secret-like fields in the projected payload.
 
 If Dataverse succeeds but the bridge response is lost, the next delivery is safe because the alternate key makes the operation idempotent. If identity resolution is ambiguous, keep the engagement row and route it for human resolution; do not create duplicate Contacts or Accounts merely to complete the automation.

@@ -7,7 +7,6 @@ param frontDoorId string
 param acsSenderAddress string
 @secure()
 param turnstileSecret string
-param nurtureWebhookUrl string
 param dataverseUrl string
 param dataverseAccountId string
 param dataverseTeamId string
@@ -295,16 +294,8 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
           value: 'globalenterprise-briefs-unsubscribe-token-key'
         }
         {
-          name: 'NURTURE_WEBHOOK_SECRET_NAME'
-          value: 'globalenterprise-briefs-nurture-webhook-secret'
-        }
-        {
           name: 'UNSUBSCRIBE_TOKEN_KEY'
           value: ''
-        }
-        {
-          name: 'NURTURE_WEBHOOK_URL'
-          value: nurtureWebhookUrl
         }
         {
           name: 'DATAVERSE_URL'
@@ -317,10 +308,6 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
         {
           name: 'DATAVERSE_TEAM_ID'
           value: dataverseTeamId
-        }
-        {
-          name: 'NURTURE_WEBHOOK_SECRET'
-          value: ''
         }
         {
           name: 'RATE_LIMIT_PER_HOUR'
