@@ -40,7 +40,7 @@ az deployment sub create \
   --parameters infra/brief-delivery/parameters.example.json
 ```
 
-Because direct `azurewebsites.net` origin requests are intentionally blocked, the deployment workflow verifies the Function's management-plane state and then asserts that the origin's `/api/health` request returns `403`. It also verifies that `https://briefs.globalenterprise.com/api/health` returns a healthy, configured service response and the API security contract:
+Because direct `azurewebsites.net` origin requests are intentionally blocked, the deployment workflow verifies the Function's management-plane state and then asserts that the origin's `/api/health` request returns `403`. It also verifies that `https://briefs.globalenterprise.com/api/health` returns a healthy, configured service response and the API security contract. Those checks live in `verify-posture.sh`, which the cluster job `verify:brief-delivery` runs too, after `deploy:brief-delivery`:
 
 - `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`
 - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
@@ -52,7 +52,7 @@ This remains an intentional, manually invoked infrastructure gate in the site re
 
 After the Email Communication Service provisions its Azure-managed domain, retrieve the MailFrom address and set `ACS_SENDER_ADDRESS` on the Function App. A verified `mail.globalenterprise.com` sender should replace the Azure-managed address before a serious campaign launch; it gives recipients a recognizable sender and lets the domain's existing SPF/DKIM policy do its work.
 
-Build and publish the Function from `function/` with the repository's approved Azure deployment identity. Then upload only the PDFs:
+The cluster job `deploy:brief-delivery` publishes the Function package that `package:brief-delivery` built from `function/`. It is a hand start on `gh-pages` and signs in with its runner's deploy identity; until its first green run the GitHub workflow still can publish the package. If the zip has expired, run `deps:brief-delivery` and then `package:brief-delivery` again in the same pipeline first. The workflow's other steps are unchanged; to upload only the PDFs:
 
 ```bash
 ./upload-pdfs.sh
@@ -76,7 +76,7 @@ The production site uses `https://briefs.globalenterprise.com/api/brief-request`
 
 `taodoor-standard` is shared production infrastructure and is tagged as Terraform-managed. Do not add an origin or route by hand. Add the Function hostname as a new origin in the existing infrastructure workflow, add a dedicated `briefs.globalenterprise.com` custom domain, and apply the smallest route possible:
 
-The Function origin itself accepts application traffic only when Azure Front Door supplies the `AzureFrontDoor.Backend` service tag and the `x-azure-fdid` header matches the shared profile ID in `parameters.example.json`. The SCM (Kudu) site is not IP-restricted, because deploys run from GitHub-hosted runners or an operator workstation with no stable egress IP. Instead basic-auth publishing is off for SCM and FTP (`basicPublishingCredentialsPolicies`) and FTP is disabled, so Kudu accepts only Microsoft Entra bearer tokens. `az functionapp deployment source config-zip` uses the Entra token automatically; for Kudu API calls send `Authorization: Bearer $(az account get-access-token --resource https://management.azure.com --query accessToken -o tsv)` (FocusApiary/infrastructure#509).
+The Function origin itself accepts application traffic only when Azure Front Door supplies the `AzureFrontDoor.Backend` service tag and the `x-azure-fdid` header matches the shared profile ID in `parameters.example.json`. The Function package will be published from the cluster runner; the SCM (Kudu) site is still open until cmd-infra locks it (FocusApiary/infrastructure#529). Meanwhile basic-auth publishing is off for SCM and FTP (`basicPublishingCredentialsPolicies`) and FTP is disabled, so Kudu accepts only Microsoft Entra bearer tokens. `az functionapp deployment source config-zip` uses the Entra token automatically; for Kudu API calls send `Authorization: Bearer $(az account get-access-token --resource https://management.azure.com --query accessToken -o tsv)` (FocusApiary/infrastructure#509).
 
 - `/api/brief-request` → Function origin, no caching;
 - `/api/contact-request` → Function origin, no caching; stores a minimal contact event, sends a branded internal notification, and resolves the requester to the Global Enterprise Account in Dream Dataverse;
