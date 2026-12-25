@@ -2,6 +2,9 @@ include:
   - project: 'DroidOpsInc/launch-sequence'
     ref: 3f137ccbc16864bb2b7385f75285ec1dc6fc7c02 # tag v0.12.1, verified immutable Launch Sequence commit
     file: '/pipelines/static-site.yml'
+  - project: 'DroidOpsInc/launch-sequence'
+    ref: 3f137ccbc16864bb2b7385f75285ec1dc6fc7c02 # tag v0.12.1, verified immutable Launch Sequence commit
+    file: '/jobs/deploy-azure-function.yml'
 variables:
   GITHUB_REPO: "WorldEnterpriseGroup/globalenterprise"
   SITE_DIR: "."
@@ -30,6 +33,90 @@ function-unit:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+# The brief-delivery Function package (#31). The cluster publishes code only:
+# Bicep, sender setting and PDF upload stay in the GitHub workflow. Runners are
+# non-root and the Node image has no zip, so dependencies are installed in one
+# job and zipped in the next, on merge requests and on the default branch.
+deps:brief-delivery:
+  stage: test
+  # Node 24 is the app's runtime; do not raise it before the runtime in briefs.bicep.
+  image: "${IMAGE_REGISTRY}/dockerhub-proxy/library/node:24-alpine"
+  # Without this the red hold-ship job of a held merge request skips this job.
+  needs: []
+  script:
+    - cd infra/brief-delivery/function
+    - npm ci --omit=dev --no-audit --no-fund
+  artifacts:
+    paths:
+      - infra/brief-delivery/function/node_modules/
+    expire_in: 1 day
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+package:brief-delivery:
+  stage: test
+  image: ${PREFLIGHT_IMAGE}
+  needs:
+    - job: deps:brief-delivery
+      artifacts: true
+  script:
+    - |
+      set -eu
+      zip_file="$CI_PROJECT_DIR/brief-delivery.zip"
+      cd infra/brief-delivery/function
+      # host.json must sit at the root of the zip.
+      python3 -I -m zipfile -c "$zip_file" host.json package.json package-lock.json src node_modules
+      list="$(mktemp)"
+      python3 -I -m zipfile -l "$zip_file" | awk 'NR > 1 { print $1 }' > "$list"
+      echo "entries: $(wc -l < "$list")"
+      for wanted in host.json src/index.js node_modules/@azure/functions/; do
+        grep -xF "$wanted" "$list" || { echo "missing from the package: $wanted" >&2; exit 1; }
+      done
+  artifacts:
+    paths:
+      - brief-delivery.zip
+    expire_in: 1 week
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+# Hand start on the protected default branch only: no push publishes. If the zip
+# has expired, run deps:brief-delivery and then package:brief-delivery again in
+# the same pipeline first.
+deploy:brief-delivery:
+  extends: .deploy:azure-function
+  needs:
+    - job: package:brief-delivery
+      artifacts: true
+    - job: function-unit
+      artifacts: false
+  variables:
+    AZURE_FUNCTION_APP: fn-geb-briefs-ntnpejx4ygo56
+    AZURE_FUNCTION_RESOURCE_GROUP: rg-globalenterprise-briefs
+    AZURE_FUNCTION_SUBSCRIPTION_ID: 6e60a8fd-9992-4ff7-8a3e-db96b4dfed4f
+    AZURE_FUNCTION_ZIP: brief-delivery.zip
+    AZURE_FUNCTION_HEALTH_URL: https://briefs.globalenterprise.com/api/health
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+
+verify:brief-delivery:
+  stage: live
+  image: ${PREFLIGHT_IMAGE}
+  needs:
+    - job: deploy:brief-delivery
+      artifacts: false
+  variables:
+    FUNCTION_HOST: https://fn-geb-briefs-ntnpejx4ygo56.azurewebsites.net
+    FRONT_DOOR_HEALTH_URL: https://briefs.globalenterprise.com/api/health
+  script:
+    - bash infra/brief-delivery/verify-posture.sh
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      allow_failure: false
 
 # Every test under scripts/, version pins included, so a stale or wrong pin fails
 # the merge request (#24). The tests need Node only, no npm install.
