@@ -32,9 +32,6 @@ param acsSenderAddress string = ''
 @secure()
 param turnstileSecret string = ''
 
-@description('Optional HMAC-protected Logic App or Dynamics bridge URL.')
-param nurtureWebhookUrl string = ''
-
 @description('Dream Dataverse environment used for the Global Enterprise relationship record.')
 param dataverseUrl string = 'https://dream.crm.dynamics.com'
 
@@ -76,7 +73,6 @@ module briefInfrastructure 'briefs.bicep' = {
     frontDoorId: frontDoorId
     acsSenderAddress: acsSenderAddress
     turnstileSecret: turnstileSecret
-    nurtureWebhookUrl: nurtureWebhookUrl
     dataverseUrl: dataverseUrl
     dataverseAccountId: dataverseAccountId
     dataverseTeamId: dataverseTeamId

@@ -9,10 +9,10 @@ The public boundary should stay deliberately small:
 1. A person requests a named report and gives report-specific consent.
 2. The Function validates the request, writes a minimal event to private Blob Storage, and emails a short-lived PDF link.
 3. A principal-dialogue requester receives a separate internal routing path: the Function writes a minimal contact event, sends a branded notification, and records the supplied routing context without enrolling the requester in report nurture.
-4. The Function’s managed identity sends a sanitized `brief.requested` projection directly to Dream Dataverse; an optional HMAC-protected webhook can fan out a separately reviewed event.
+4. The Function’s managed identity sends a sanitized `brief.requested` projection directly to Dream Dataverse.
 5. Dataverse resolves or creates the native Contact under the Global Enterprise Account, records campaign source and consent, and runs the explicit follow-up playbook only for report requests.
 
-The exact projection, idempotency, consent, suppression, and secret-handling rules are defined in [`CRM-BRIDGE-CONTRACT.md`](./CRM-BRIDGE-CONTRACT.md). The machine-readable canonical payload is [`dataverse-bridge-contract.schema.json`](./dataverse-bridge-contract.schema.json). The live Function implements this projection directly with its managed identity; the optional HMAC webhook uses the same contract when enabled.
+The exact projection, idempotency, consent, suppression, and secret-handling rules are defined in [`CRM-BRIDGE-CONTRACT.md`](./CRM-BRIDGE-CONTRACT.md). The machine-readable canonical payload is [`dataverse-bridge-contract.schema.json`](./dataverse-bridge-contract.schema.json). The live Function implements this projection directly with its managed identity.
 
 This separates three things that are often mixed together: content delivery, relationship management, and marketing permission.
 

@@ -95,7 +95,6 @@ const TURNSTILE_REQUIRED = parseBoolean(process.env.TURNSTILE_REQUIRED, false);
 const credential = new DefaultAzureCredential();
 const KEY_VAULT_URI = process.env.KEY_VAULT_URI ? normalizeSiteUrl(process.env.KEY_VAULT_URI).replace(/\/$/, "") : "";
 const UNSUBSCRIBE_TOKEN_SECRET_NAME = clean(process.env.UNSUBSCRIBE_TOKEN_SECRET_NAME, 128);
-const NURTURE_WEBHOOK_SECRET_NAME = clean(process.env.NURTURE_WEBHOOK_SECRET_NAME, 128);
 const keyVault = KEY_VAULT_URI ? new SecretClient(KEY_VAULT_URI, credential) : null;
 const secretCache = new Map();
 const blobService = STORAGE_ACCOUNT ? new BlobServiceClient(`https://${STORAGE_ACCOUNT}.blob.core.windows.net`, credential) : null;
@@ -289,10 +288,6 @@ function hash(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
 }
 
-function sign(value, secret) {
-  return crypto.createHmac("sha256", secret).update(value).digest("hex");
-}
-
 async function secretValue(name, fallbackSetting) {
   if (keyVault && name) {
     if (secretCache.has(name)) return secretCache.get(name);
@@ -311,7 +306,7 @@ async function secretValue(name, fallbackSetting) {
 }
 
 async function tokenKey() {
-  const material = await secretValue(UNSUBSCRIBE_TOKEN_SECRET_NAME, "UNSUBSCRIBE_TOKEN_KEY") || await secretValue(NURTURE_WEBHOOK_SECRET_NAME, "NURTURE_WEBHOOK_SECRET");
+  const material = await secretValue(UNSUBSCRIBE_TOKEN_SECRET_NAME, "UNSUBSCRIBE_TOKEN_KEY");
   if (!material) throw new Error("unsubscribe_key_not_configured");
   return crypto.createHash("sha256").update(`globalenterprise-unsubscribe:${material}`).digest();
 }
@@ -511,7 +506,7 @@ let challengeKeyCache = null;
 
 async function intakeChallengeKey() {
   if (challengeKeyCache) return challengeKeyCache;
-  const material = await secretValue(UNSUBSCRIBE_TOKEN_SECRET_NAME, "UNSUBSCRIBE_TOKEN_KEY") || await secretValue(NURTURE_WEBHOOK_SECRET_NAME, "NURTURE_WEBHOOK_SECRET");
+  const material = await secretValue(UNSUBSCRIBE_TOKEN_SECRET_NAME, "UNSUBSCRIBE_TOKEN_KEY");
   challengeKeyCache = deriveChallengeKey(material);
   return challengeKeyCache;
 }
@@ -785,43 +780,6 @@ async function sendContactEmail({ name, title, email, organization, qualificatio
   return result.id || null;
 }
 
-async function nurtureWebhookConfig() {
-  const endpoint = process.env.NURTURE_WEBHOOK_URL;
-  if (!endpoint) return null;
-  const secret = await secretValue(NURTURE_WEBHOOK_SECRET_NAME, "NURTURE_WEBHOOK_SECRET");
-  if (!secret) throw new Error("nurture_bridge_not_configured");
-  let url;
-  try {
-    url = new URL(endpoint);
-  } catch {
-    throw new Error("nurture_bridge_invalid_url");
-  }
-  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) throw new Error("nurture_bridge_invalid_url");
-  return { endpoint: url.toString(), secret };
-}
-
-function buildNurturePayload(record) {
-  return {
-    id: record.id,
-    createdAt: record.createdAt,
-    email: record.email,
-    name: record.name,
-    organization: record.organization,
-    context: record.context,
-    qualification: record.qualification,
-    report: record.report,
-    reportSlug: record.reportSlug,
-    formKind: record.formKind,
-    sourceCampaign: record.sourceCampaign,
-    sourceUrl: record.sourceUrl,
-    consent: record.consent,
-    delivery: {
-      status: record.delivery?.status,
-      sentAt: record.delivery?.sentAt || null,
-    },
-  };
-}
-
 function dataverseId(value) {
   // Dataverse record ids are GUID-shaped, but platform-generated ids do not
   // have to use RFC 4122 version/variant bits.
@@ -1047,21 +1005,9 @@ async function updateDataverseEngagement(record, fields) {
   return existing.ge_briefengagementid;
 }
 
-async function notifyNurtureBridge(record) {
+export async function projectBriefRecord(record, sync = syncDataverse) {
   if (record.kind === "principal-dialogue") return null;
-  const dataverse = await syncDataverse(record);
-  const config = await nurtureWebhookConfig();
-  if (!config) return dataverse;
-  const body = JSON.stringify({ eventType: "brief.requested", eventId: record.id, occurredAt: record.createdAt, record: buildNurturePayload(record) });
-  const signature = sign(body, config.secret);
-  const result = await fetch(config.endpoint, {
-    method: "POST",
-    headers: { accept: "application/json", "content-type": "application/json", "x-globalenterprise-signature": signature },
-    body,
-    signal: AbortSignal.timeout(EXTERNAL_TIMEOUT_MS),
-  });
-  if (!result.ok) throw new Error(`nurture_bridge_${result.status}`);
-  return { dataverse, webhook: true };
+  return sync(record);
 }
 
 async function briefRequest(request, context) {
@@ -1171,9 +1117,9 @@ async function briefRequest(request, context) {
   // The email is already delivered at this point. A CRM bridge outage must
   // not make the visitor resubmit and receive duplicate PDFs.
   try {
-    await notifyNurtureBridge(record);
+    await projectBriefRecord(record);
   } catch (error) {
-    context.error("Nurture bridge failed", { id, error: safeErrorCode(error) });
+    context.error("CRM projection failed", { id, error: safeErrorCode(error) });
   }
 
   const next = report.next.startsWith("http") ? report.next : `${SITE_URL}/${report.next}`;

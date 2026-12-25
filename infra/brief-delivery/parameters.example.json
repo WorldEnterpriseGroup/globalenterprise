@@ -35,9 +35,6 @@
     "turnstileRequired": {
       "value": false
     },
-    "nurtureWebhookUrl": {
-      "value": ""
-    },
     "dataverseUrl": {
       "value": "https://dream.crm.dynamics.com"
     },
