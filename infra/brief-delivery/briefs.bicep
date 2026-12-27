@@ -396,7 +396,6 @@ resource communicationEmailOwner 'Microsoft.Authorization/roleAssignments@2022-0
 output storageAccountName string = storage.name
 output functionAppName string = functionApp.name
 output functionHostname string = functionEndpoint
-output functionPrincipalId string = functionIdentity.properties.principalId
 output communicationServiceName string = communicationService.name
 output emailDomainResourceId string = emailDomain.id
 output briefApiEndpoint string = '${functionEndpoint}/api/brief-request'

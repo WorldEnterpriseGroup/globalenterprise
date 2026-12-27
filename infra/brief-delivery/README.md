@@ -58,7 +58,7 @@ The cluster job `deploy:brief-delivery` publishes the Function package that `pac
 ./upload-pdfs.sh
 ```
 
-The Function retrieves the named unsubscribe secret from `omlab-secrets` through the Key Vault SDK using its user-assigned managed identity; secret values are never copied into app settings or the deployment payload. The Function encrypts unsubscribe tokens in the private lead record. The token key and the form challenge key both come from the unsubscribe secret only; without it the Function refuses new requests. `turnstileRequired` remains `false` until a matching Turnstile widget and site key are added to the forms.
+The Function retrieves the named unsubscribe secret from `omlab-secrets` through the Key Vault SDK using its user-assigned managed identity. This template gives no vault access: the identity's grant, on that one secret, lives in FocusApiary/infrastructure (`terraform/environments/buck-lab/omlab_secrets_single_secret_readers.tf`). Secret values are never copied into app settings or the deployment payload. The Function encrypts unsubscribe tokens in the private lead record. The token key and the form challenge key both come from the unsubscribe secret only; without it the Function refuses new requests. `turnstileRequired` remains `false` until a matching Turnstile widget and site key are added to the forms.
 
 The uploader intentionally does not upload the HTML report editions, generated images, source notes, or site files.
 
