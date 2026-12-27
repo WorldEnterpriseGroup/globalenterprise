@@ -82,13 +82,7 @@ module briefInfrastructure 'briefs.bicep' = {
   }
 }
 
-module keyVaultAccess 'keyvault-access.bicep' = {
-  name: 'globalenterprise-briefs-keyvault-access'
-  scope: resourceGroup('Om-Labs')
-  params: {
-    functionPrincipalId: briefInfrastructure.outputs.functionPrincipalId
-  }
-}
+// No vault role is assigned here: FocusApiary/infrastructure grants the Function's identity its one secret (#30).
 
 output resourceGroupName string = briefResourceGroup.name
 output storageAccountName string = briefInfrastructure.outputs.storageAccountName
