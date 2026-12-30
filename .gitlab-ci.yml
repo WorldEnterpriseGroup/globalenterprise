@@ -154,6 +154,28 @@ playwright-image:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
+# The built site is what a public copy would carry. Build it for the domain
+# root and fail on missing root files, agent files, internal hosts or work item
+# references. The built files are kept to compare with the live site.
+# Merge requests only: on the default branch it would delay `mirror` and run the
+# site build with that branch's protected variables.
+public-output:
+  stage: test
+  image: "${IMAGE_REGISTRY}/dockerhub-proxy/library/node:26-alpine"
+  needs: []
+  script:
+    - node --test scripts/check-public-output.test.mjs
+    - npm ci --no-audit --no-fund
+    - npm run build
+    - node scripts/check-public-output.mjs dist
+  artifacts:
+    when: always
+    paths:
+      - dist/
+    expire_in: 2 weeks
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
 # Live browser check of https://globalenterprise.com/contact/ after a release.
 # Every submission goes to the reserved .test sink domain, which the handler
 # stores apart and never mails; rejected posts are never mailed either.
