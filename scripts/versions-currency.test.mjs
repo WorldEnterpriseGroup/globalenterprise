@@ -13,8 +13,8 @@ const json = (p) => JSON.parse(readFileSync(join(root, p), "utf8"));
 // (customManagers in renovate.json), so keep the `"name": "x.y.z"` and
 // `name: "...", want: "..."` shapes.
 const LATEST_STABLE = {
-  "astro": "7.5.2",
-  "@astrojs/mdx": "8.2.0",
+  "astro": "7.5.3",
+  "@astrojs/mdx": "8.2.1",
   "@astrojs/sitemap": "3.7.8",
   "@astrojs/rss": "4.0.20",
   "@astrojs/markdown-remark": "7.4.0",
