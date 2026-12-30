@@ -12,8 +12,12 @@ const REQUIRED_AT_ROOT = ["index.html", "CNAME", ".nojekyll"];
 const AGENT_PATHS = new Set(["claude.md", "agents.md", ".claude"]);
 const PATTERNS = [
   ["internal host", /\b(?:[a-z0-9-]+\.)*(?:developerdojo\.org|focuscell\.org|cluster\.local)\b/gi],
-  ["work item reference", /\b(?:WorldEnterpriseGroup|DroidOpsInc|FocusApiary)\/[\w.-]+[#!]\d+/gi],
-  ["work item reference", /(?<![\w./-])(?:globalenterprise|mtcottages|launch-sequence|nebula)[#!]\d+/gi],
+  ["work item reference", /\b(?:WorldEnterpriseGroup|DroidOpsInc|FocusApiary|hypervoid|DreamLimited)\/[\w./-]+[#!]\d+/gi],
+  // Project name alone. Not a link to a numbered anchor, nor a hex colour.
+  [
+    "work item reference",
+    /(?<![\w./-]|href=["']?)(?:globalenterprise|mtcottages|launch-sequence|nebula|overview|infrastructure|atlas)[#!]\d+(?![\da-z])/gi,
+  ],
 ];
 
 function walk(dir) {
